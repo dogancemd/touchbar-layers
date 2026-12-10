@@ -1,14 +1,14 @@
-// TouchBar Layers — адаптер отрисовки Touch Bar.
-// Рисует выбранный профиль поверх системного Touch Bar. Профиль Native убирает
-// нашу панель, и Touch Bar возвращается системе и активному приложению.
+// TouchBar Layers: Touch Bar rendering adapter.
+// Draws the selected profile over the system Touch Bar. The Native profile removes
+// our panel, handing the Touch Bar back to the system and the active app.
 //
-// Профиль меняется извне: tbl-switch.sh пишет state.json и шлёт Darwin-уведомление
-// com.touchbarlayers.profile-changed. Fn обрабатывает сама macOS (быстрые действия).
+// The profile is changed externally: tbl-switch.sh writes state.json and posts the Darwin notification
+// com.touchbarlayers.profile-changed. macOS itself handles Fn (Quick Actions).
 
 import AppKit
 import notify
 
-// Обёртка элемента: короткое и долгое нажатие из конфигурации.
+// Item wrapper: tap and long-press actions from the configuration.
 final class TapView: NSView {
     let onTap: ActionConfig?
     let onLong: ActionConfig?
@@ -81,7 +81,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
 
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(self, selector: #selector(reapply), name: NSWorkspace.didWakeNotification, object: nil)
-        // После сна сразу просим свежие данные, чтобы старые не успели посереть.
+        // Request fresh data right after sleep, before the old data turns gray.
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             Actions.run(ActionConfig(action: "refreshQuota", app: nil, url: nil, profile: nil))
         }
@@ -89,9 +89,9 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         ws.addObserver(self, selector: #selector(reapply), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
 
         watchQuota()
-        // Раз в 30 с пересчитываем «время до сброса» и устаревание (без перерисовки, если ничего не изменилось).
+        // Every 30 s, recompute "time until reset" and staleness (no redraw if nothing changed).
         tick = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.refreshQuota(); self?.refreshMonitorData() }
-        // Время, VPN, батарея — раз в 5 с.
+        // Time, VPN, battery: every 5 s.
         fastTick = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refreshLocal() }
         ensureFnSelectorInAllModes()
         if LocationTracker.enabledInSettings() { location = LocationTracker(); location?.start() }
@@ -100,7 +100,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         log("started, profile=\(active)")
     }
 
-    // MARK: конфиг и состояние
+    // MARK: config and state
 
     func loadConfig() {
         do {
@@ -149,7 +149,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         apply()
     }
 
-    // MARK: отрисовка
+    // MARK: rendering
 
     func apply() {
         if let old = bar { PrivateTB.dismiss(old); bar = nil }
@@ -163,8 +163,8 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         }
         let b = NSTouchBar()
         b.delegate = self
-        // Тип flexibleSpace — системная гибкая распорка: разводит блоки по краям и центру.
-        // Значки приложений, которых нет на этом Маке, пропускаем (стандартная раскладка общая для всех).
+        // The flexibleSpace type is the system flexible spacer: it pushes blocks to the edges and center.
+        // Skip icons of apps that aren't on this Mac (the default layout is the same for everyone).
         b.defaultItemIdentifiers = (p.items ?? []).enumerated().compactMap { i, it in
             if it.type == "appIcon", let app = it.app, !FileManager.default.fileExists(atPath: app) { return nil }
             return it.type == "flexibleSpace" ? .flexibleSpace : NSTouchBarItem.Identifier("tbl.\(p.id).\(i)")
@@ -181,10 +181,10 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         let content: NSView
         switch cfg.type ?? "text" {
         case "appIcon":
-            // С заданной шириной: значок во всю высоту Touch Bar (30 pt) по центру ячейки, ячейки шире — значки дальше друг от друга.
+            // With an explicit width: the icon fills the Touch Bar height (30 pt), centered in its cell; wider cells space icons farther apart.
             let side: CGFloat = cfg.width != nil ? 30 : 26
             let iv = NSImageView()
-            if let path = cfg.app { iv.image = NSWorkspace.shared.icon(forFile: URL(fileURLWithPath: path).resolvingSymlinksInPath().path) } // без значка ярлыка
+            if let path = cfg.app { iv.image = NSWorkspace.shared.icon(forFile: URL(fileURLWithPath: path).resolvingSymlinksInPath().path) } // without the alias badge
             iv.imageScaling = .scaleProportionallyUpOrDown
             iv.translatesAutoresizingMaskIntoConstraints = false
             iv.widthAnchor.constraint(equalToConstant: side).isActive = true
@@ -231,7 +231,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         return item
     }
 
-    // MARK: данные лимитов
+    // MARK: limit data
 
     func refreshQuota() {
         guard !quotaViews.isEmpty else { return }
@@ -256,7 +256,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         }
     }
 
-    // MARK: штатные режимы Touch Bar (профиль System = развёрнутая Control Strip)
+    // MARK: standard Touch Bar modes (System profile = expanded Control Strip)
 
     static let tbDomain = "com.apple.touchbar.agent" as CFString
 
@@ -269,7 +269,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         log("system Touch Bar mode \(cur ?? "nil") -> \(mode)")
     }
 
-    // Меню профилей по Fn должно открываться и в режиме System.
+    // The Fn profile menu must open in System mode too.
     func ensureFnSelectorInAllModes() {
         var fn = (CFPreferencesCopyAppValue("PresentationModeFnModes" as CFString, App.tbDomain) as? [String: String]) ?? [:]
         var changed = false
@@ -289,7 +289,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         p.waitUntilExit()
     }
 
-    // Сборщик пишет кэш атомарно (rename), поэтому следим за папкой, а не за файлом.
+    // The collector writes the cache atomically (rename), so watch the folder, not the file.
     func watchQuota() {
         try? FileManager.default.createDirectory(at: Paths.quotaDir, withIntermediateDirectories: true)
         let fd = open(Paths.quotaDir.path, O_EVTONLY)
@@ -301,7 +301,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         quotaWatch = src
     }
 
-    // MARK: значок в Control Strip и меню в строке меню
+    // MARK: Control Strip icon and menu bar menu
 
     func setupTray() {
         let item = NSCustomTouchBarItem(identifier: NSTouchBarItem.Identifier(App.trayId))

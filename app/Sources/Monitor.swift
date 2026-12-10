@@ -1,6 +1,6 @@
-// Виджеты профиля Monitor.
-// Курсы и погоду пишет Node-сборщик в ~/Library/Caches/touchbar-layers/monitor.json.
-// Время, VPN и батарею приложение считает само: это локальные данные, без сети.
+// Widgets for the Monitor profile.
+// The Node collector writes rates and weather to ~/Library/Caches/touchbar-layers/monitor.json.
+// The app computes time, VPN, and battery itself: local data, no network.
 
 import AppKit
 import IOKit.ps
@@ -28,7 +28,7 @@ enum MonitorData {
 
     static func format(_ v: Double, _ fmt: String) -> String {
         switch fmt {
-        case "btc", "usd":  // цена в долларах: $48.5K, $312, $2.41, $0.1234
+        case "btc", "usd":  // price in dollars: $48.5K, $312, $2.41, $0.1234
             if v >= 1000 { return String(format: "$%.1fK", v / 1000) }
             if v >= 100 { return String(format: "$%.0f", v) }
             return v >= 1 ? String(format: "$%.2f", v) : String(format: "$%.4f", v)
@@ -41,7 +41,7 @@ enum MonitorData {
     }
 }
 
-// «USD/RUB 83.54»: подпись мелко, значение крупно.
+// "USD/RUB 83.54": small caption, large value.
 final class ValueView: NSStackView {
     let label = NSTextField(labelWithString: "")
     let value = NSTextField(labelWithString: "")
@@ -92,8 +92,8 @@ final class ClockView: NSTextField {
     }
 }
 
-// VPN: включён, если трафик в интернет идёт через туннель (utun/ipsec/ppp) или
-// какое-либо VPN-подключение macOS в состоянии Connected.
+// VPN: on if internet traffic goes through a tunnel (utun/ipsec/ppp) or
+// any macOS VPN connection is in the Connected state.
 enum VPNState {
     static func isOn() -> Bool {
         if let r = run("/sbin/route", ["-n", "get", "1.1.1.1"]),
@@ -130,7 +130,7 @@ final class VPNView: NSTextField {
     }
 }
 
-// Батарея: видна только при работе от батареи.
+// Battery: visible only when running on battery power.
 enum Battery {
     static func status() -> (onBattery: Bool, percent: Int?) {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -165,7 +165,7 @@ final class BatteryView: NSTextField {
     }
 }
 
-// Значок погоды по коду WMO (open-meteo). Монохромный, чтобы не отвлекал.
+// Weather icon by WMO code (open-meteo). Monochrome, so it isn't distracting.
 final class WeatherIconView: NSImageView {
     convenience init() {
         self.init(frame: .zero)
@@ -201,16 +201,16 @@ final class WeatherIconView: NSImageView {
     }
 }
 
-// Свободное место на загрузочном диске. Берём «доступно для важного», как показывает Finder.
+// Free space on the startup disk. Uses "available for important usage", as Finder shows it.
 enum Disk {
     static func freeBytes() -> Int64? {
         let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return v?.volumeAvailableCapacityForImportantUsage
     }
     static func format(_ b: Int64) -> String {
-        let gb = Double(b) / 1_000_000_000   // как в Finder: десятичные ГБ
+        let gb = Double(b) / 1_000_000_000   // as in Finder: decimal GB
         let unit = Locale.current.language.languageCode?.identifier == "ru" ? "ГБ" : "GB"
-        return "\(Int(gb.rounded())) \(unit)"  // целое число гигабайт
+        return "\(Int(gb.rounded())) \(unit)"  // whole number of gigabytes
     }
 }
 
@@ -234,12 +234,12 @@ final class DiskView: NSStackView {
     }
 
     func update() {
-        guard Date().timeIntervalSince(lastCheck) >= 30 else { return } // диск спрашиваем не чаще раза в 30 с
+        guard Date().timeIntervalSince(lastCheck) >= 30 else { return } // query the disk at most once every 30 s
         lastCheck = Date()
         guard let b = Disk.freeBytes() else { return }
         let text = Disk.format(b)
         if label.stringValue != text { label.stringValue = text }
-        let c: NSColor = b <= 3_000_000_000 ? .systemRed : .white  // красный только при 3 ГБ и меньше
+        let c: NSColor = b <= 3_000_000_000 ? .systemRed : .white  // red only at 3 GB or less
         if label.textColor != c { label.textColor = c }
     }
 }

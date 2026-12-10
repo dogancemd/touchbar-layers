@@ -1,6 +1,6 @@
-// Индикатор лимитов: читает кэш Node-сборщика (~/Library/Caches/touchbar-layers/quota.json).
-// Правила те же, что в lib/quota-core.mjs: цвет по остатку, ~ и серый для устаревших,
-// N/A если данных нет. Никогда не показываем 100% вместо отсутствия данных.
+// Limit indicator: reads the Node collector's cache (~/Library/Caches/touchbar-layers/quota.json).
+// Same rules as lib/quota-core.mjs: color by remaining amount, ~ and gray for stale data,
+// N/A if there is no data. Never show 100% in place of missing data.
 
 import AppKit
 
@@ -23,8 +23,8 @@ struct QuotaCache: Decodable {
 }
 
 enum QuotaLogic {
-    // Устаревшими считаем только данные старше 30 минут. Разовая ошибка опроса не красит плитку в серый:
-    // показываем последнее известное значение, пока оно не слишком старое (просьба владельца, 2026-12-09).
+    // Only data older than 30 minutes counts as stale. A one-off polling error doesn't gray out the tile:
+    // we show the last known value while it isn't too old (owner's request, 2026-12-09).
     static let staleAfter: TimeInterval = 30 * 60
 
     static let iso: ISO8601DateFormatter = {
@@ -45,7 +45,7 @@ enum QuotaLogic {
         return now.timeIntervalSince(f) > staleAfter
     }
 
-    // Пороги из ТЗ: >60 зелёный, 30–60 жёлтый, 10–30 оранжевый, <10 красный.
+    // Thresholds from the spec: >60 green, 30–60 yellow, 10–30 orange, <10 red.
     static func color(remaining r: Double?) -> NSColor {
         guard let r else { return .systemGray }
         if r > 60 { return .systemGreen }
@@ -65,7 +65,7 @@ enum QuotaLogic {
     }
 }
 
-// Полоска остатка.
+// Remaining-amount bar.
 final class BarView: NSView {
     var fraction: CGFloat = 0 { didSet { if oldValue != fraction { needsDisplay = true } } }
     var fill: NSColor = .systemGreen { didSet { if oldValue != fill { needsDisplay = true } } }
@@ -85,7 +85,7 @@ final class BarView: NSView {
     }
 }
 
-// Одно окно лимита: «7d  23%  ▬▬▬  1d 15h».
+// One limit window: "7d  23%  ▬▬▬  1d 15h".
 final class WindowView: NSStackView {
     let label = NSTextField(labelWithString: "")
     let percent = NSTextField(labelWithString: "")
@@ -125,7 +125,7 @@ final class WindowView: NSStackView {
     }
 }
 
-// Все окна одного провайдера. Обновляется на месте, без пересоздания: без мерцания.
+// All windows of one provider. Updated in place without re-creating views, so no flicker.
 final class QuotaView: NSStackView {
     let provider: String
     private var rows: [WindowView] = []

@@ -1,15 +1,15 @@
 #!/usr/bin/python3 -I
-# Проверка лимитов Claude раз в 10 минут (LaunchAgent com.touchbarlayers.claude-probe).
-# Запускает Claude Code в псевдотерминале с крошечным вопросом самой лёгкой моделью.
-# После ответа Claude Code сам вызывает строку состояния (scripts/claude-statusline.mjs),
-# она пишет остаток лимитов в кэш. Токены здесь не читаются и не пишутся: вход хранит сам Claude Code.
+# Checks Claude limits every 10 minutes (LaunchAgent com.touchbarlayers.claude-probe).
+# Runs Claude Code in a pseudoterminal with a tiny question to the lightest model.
+# After the reply, Claude Code calls the status line itself (scripts/claude-statusline.mjs),
+# which writes the remaining limits to the cache. No tokens are read or written here: Claude Code stores its own login.
 import os, pty, select, signal, time, re, sys
 
 HOME = os.path.expanduser('~')
 CLI = os.path.join(HOME, '.local/bin/claude')
 OUT = os.path.join(HOME, 'Library/Caches/touchbar-layers/claude-statusline.json')
-# Отдельная пустая папка. Доверие к ней пользователь подтверждает сам один раз (см. README);
-# сами на вопрос «доверяете папке?» не отвечаем.
+# A separate empty folder. The user confirms trust for it themselves, once (see README);
+# we never answer the "do you trust this folder?" question ourselves.
 WORK = os.environ.get('TBL_PROBE_DIR', os.path.join(HOME, 'Library/Application Support/touchbar-layers/probe'))
 os.makedirs(WORK, exist_ok=True)
 DEBUG = '--debug' in sys.argv
@@ -22,11 +22,11 @@ before = mtime()
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(WORK)
-    # Чистое окружение, как у обычного Терминала.
+    # A clean environment, like a regular Terminal's.
     env = {'HOME': HOME, 'USER': os.environ.get('USER', ''), 'LOGNAME': os.environ.get('USER', ''),
            'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'TERM': 'xterm-256color', 'LANG': 'en_US.UTF-8',
            'SHELL': '/bin/bash', 'COLUMNS': '120', 'LINES': '40'}
-    os.execve('/bin/bash', ['/bin/bash', CLI, '--model', 'haiku', 'Ответь одной буквой: о'], env)
+    os.execve('/bin/bash', ['/bin/bash', CLI, '--model', 'haiku', 'Reply with one letter: o'], env)
 
 buf = b''; start = time.time(); last_key = 0; result = 'no_data'
 while time.time() - start < 120:
@@ -39,13 +39,13 @@ while time.time() - start < 120:
     buf = (buf + chunk)[-20000:]
     flat = re.sub(rb'\x1b\[[0-9;?]*[a-zA-Z]', b'', buf[-4000:]).replace(b' ', b'').lower()
     if b'/login' in flat or b'selectloginmethod' in flat:
-        result = 'not_logged_in'; break  # сами не входим
+        result = 'not_logged_in'; break  # we never log in ourselves
     if b'itrustthisfolder' in flat or b'isn\'ttrusted' in flat:
-        result = 'folder_not_trusted'; break  # доверие решает пользователь
+        result = 'folder_not_trusted'; break  # trust is the user's decision
     if time.time() - last_key > 3:
-        if b'textstyle' in flat:  # экран оформления: вариант по умолчанию
+        if b'textstyle' in flat:  # theme screen: take the default
             time.sleep(1.5); os.write(fd, b'\r'); last_key = time.time(); buf = b''
-        elif b'esctocancel' in flat or b'esctokeep' in flat:  # прочие предложения: отказываемся
+        elif b'esctocancel' in flat or b'esctokeep' in flat:  # other offers: decline
             time.sleep(1.5); os.write(fd, b'\x1b'); last_key = time.time(); buf = b''
 
 if DEBUG:

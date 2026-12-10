@@ -11,6 +11,6 @@
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSLocationUsageDescription</key><string>Чтобы показывать погоду там, где вы сейчас находитесь. Координаты округляются примерно до 10 км и не покидают Мак, кроме запроса погоды.</string>
+  <key>NSLocationUsageDescription</key><string>To show the weather where you are right now. Coordinates are rounded to about 10 km and never leave your Mac, except in the weather request.</string>
 </dict>
 </plist>

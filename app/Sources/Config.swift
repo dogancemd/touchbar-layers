@@ -1,24 +1,24 @@
-// Декларативная конфигурация профилей (config/profiles.json) и общие утилиты.
+// Declarative profile configuration (config/profiles.json) and shared utilities.
 
 import AppKit
 
 struct ActionConfig: Decodable {
     let action: String        // launchApp | openURL | refreshQuota | switchProfile
-    let app: String?          // путь к .app или имя приложения
+    let app: String?          // path to the .app or the app name
     let url: String?
     let profile: String?
 }
 
 struct ItemConfig: Decodable {
-    let type: String?         // text (по умолчанию) | appIcon | quota
+    let type: String?         // text (default) | appIcon | quota
     let text: String?
     let color: String?        // "R,G,B" 0–255
     let width: Double?
-    let app: String?          // для appIcon: путь к .app
-    let provider: String?     // для quota: codex | claude
-    let label: String?        // для value: подпись
-    let source: String?       // для value: ключ в monitor.json (btcUsd, usdRub, usdThb, tempC)
-    let format: String?       // для value: btc | rate | temp
+    let app: String?          // for appIcon: path to the .app
+    let provider: String?     // for quota: codex | claude
+    let label: String?        // for value: caption
+    let source: String?       // for value: key in monitor.json (btcUsd, usdRub, usdThb, tempC)
+    let format: String?       // for value: btc | rate | temp
     let onTap: ActionConfig?
     let onLongPress: ActionConfig?
 }
@@ -27,7 +27,7 @@ struct ProfileConfig: Decodable {
     let id: String
     let name: String
     let native: Bool?
-    let systemMode: String?   // для native: режим штатного Touch Bar (app | fullControlStrip)
+    let systemMode: String?   // for native: standard Touch Bar mode (app | fullControlStrip)
     let items: [ItemConfig]?
 }
 
@@ -59,7 +59,7 @@ func log(_ s: String) {
     FileHandle.standardError.write("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".data(using: .utf8)!)
 }
 
-// Выполнение действий из конфигурации.
+// Runs actions from the configuration.
 enum Actions {
     static func run(_ a: ActionConfig?) {
         guard let a else { return }
@@ -78,7 +78,7 @@ enum Actions {
         case "openURL":
             if let s = a.url, let u = URL(string: s) { NSWorkspace.shared.open(u) }
         case "refreshQuota":
-            // Перезапуск фонового сборщика: он сразу делает опрос (лимит Claude 5 мин соблюдает сам).
+            // Restart the background collector: it polls right away (and enforces the 5-minute Claude limit itself).
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
             p.arguments = ["kickstart", "-k", "gui/\(getuid())/com.touchbarlayers.quota"]
