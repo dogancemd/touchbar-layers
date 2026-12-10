@@ -63,6 +63,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
     var weatherIcons: [WeatherIconView] = []
     var fastTick: Timer?
     var location: LocationTracker?
+    var hotkeys: LayerHotkeys?
     var quotaWatch: DispatchSourceFileSystemObject?
     var tick: Timer?
 
@@ -95,6 +96,13 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         fastTick = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refreshLocal() }
         ensureFnSelectorInAllModes()
         if LocationTracker.enabledInSettings() { location = LocationTracker(); location?.start() }
+
+        // ⌘ + L + N: the Nth layer from the configuration.
+        hotkeys = LayerHotkeys { [weak self] n in
+            guard let self, n <= self.config.profiles.count else { return }
+            self.select(self.config.profiles[n - 1].id)
+        }
+        hotkeys?.start()
 
         apply()
         log("started, profile=\(active)")

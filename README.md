@@ -41,6 +41,20 @@ If you live in Codex and Claude Code, the question you ask most often is *"how m
 ![Status layer](docs/screens/status.png)
 ![Apps layer](docs/screens/apps.png)
 
+### Keyboard shortcut
+
+Hold <kbd>⌘</kbd> and <kbd>L</kbd>, then press a layer number. Numbers follow the order of the layers in `profiles.json`; with the default layout:
+
+| Shortcut | Layer |
+|---|---|
+| <kbd>⌘</kbd> <kbd>L</kbd> <kbd>1</kbd> | AI |
+| <kbd>⌘</kbd> <kbd>L</kbd> <kbd>2</kbd> | Status |
+| <kbd>⌘</kbd> <kbd>L</kbd> <kbd>3</kbd> | System Controls |
+| <kbd>⌘</kbd> <kbd>L</kbd> <kbd>4</kbd> | Native |
+| <kbd>⌘</kbd> <kbd>L</kbd> <kbd>5</kbd> | Apps |
+
+The shortcut needs **Accessibility** access: System Settings → Privacy & Security → Accessibility → turn on TouchBar Layers. Without it everything else works as before. <kbd>⌘</kbd> <kbd>L</kbd> still reaches the app in front (in a browser it focuses the address bar); only the number pressed while <kbd>L</kbd> is held is intercepted. The app watches key presses only to recognise this shortcut, and stores or sends none of them.
+
 ### The AI tile, decoded
 
 ```
@@ -102,6 +116,8 @@ Then, once:
    sign in with your Claude subscription if asked, answer **Yes, I trust this folder** (it is an empty folder used only for the limit checks), then type `/exit`. TouchBar Layers never answers that prompt for you. Claude Code reports limits only for Claude Pro / Max subscriptions, and only after its first reply, so the Claude tile shows `N/A` until the first background check completes.
 3. **Allow location** when macOS asks (only for local weather). Coordinates are rounded to 0.1° (about 11 km), saved locally, and sent in that rounded form to Open‑Meteo to fetch the forecast. Setting `"location": {"auto": false}` turns off location detection; the coordinates of the city you set in `settings.json` are then sent instead. To send nothing at all, remove the temperature and weather tiles from the Status layer.
 
+4. **Allow Accessibility** when macOS asks (only for the [keyboard shortcut](#keyboard-shortcut)).
+
 Running `install.sh` again updates everything in place. It keeps your own `profiles.json` and `settings.json` and your Fn checkboxes (as long as the button titles stay the same). Use `./scripts/install.sh --reset-profiles` to go back to the default layout.
 
 ## Uninstall
@@ -111,7 +127,7 @@ Running `install.sh` again updates everything in place. It keeps your own `profi
 ./scripts/uninstall.sh             # remove everything
 ```
 
-Rollback restores your original Touch Bar and Fn settings (saved on first install), removes only the Fn buttons this project created (tracked in `quick-actions.json`), background agents, the app, its settings, cache and logs, the Claude Code status line hook and the `claude` shim. It does not touch Node.js, your Claude Code sign‑in, or the location permission (System Settings → Privacy & Security → Location Services).
+Rollback restores your original Touch Bar and Fn settings (saved on first install), removes only the Fn buttons this project created (tracked in `quick-actions.json`), background agents, the app, its settings, cache and logs, the Claude Code status line hook and the `claude` shim. It does not touch Node.js, your Claude Code sign‑in, or the location and Accessibility permissions (System Settings → Privacy & Security).
 
 ## How it works
 
@@ -168,8 +184,7 @@ Rates and prices are `value` tiles. Put any pair in `source`:
 - **Private API.** Custom layers use Apple's private `DFRFoundation` framework (the same approach as MTMR and Pock). It works on macOS 15 but may break in a future release. No SIP changes, no code injection.
 - **Fn button order** is decided by macOS (it sorts by title) and cannot be set by the app.
 - **Quick Action latency.** macOS takes about a second to run a Quick Action, so very fast consecutive switches can be dropped.
-- **Ad‑hoc signing.** The app is built locally and signed ad hoc. After a rebuild macOS may ask for the location permission again.
-- Code comments and installer messages are partly in Russian. Translations are welcome.
+- **Ad‑hoc signing.** The app is built locally and signed ad hoc. After a rebuild macOS may ask for the location permission again, and Accessibility access may need to be removed and added again for the keyboard shortcut.
 
 ## Development
 
