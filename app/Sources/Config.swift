@@ -10,15 +10,18 @@ struct ActionConfig: Decodable {
 }
 
 struct ItemConfig: Decodable {
-    let type: String?         // text (default) | appIcon | quota
+    let type: String?         // text (default) | appIcon | quota | value | scroll | group | spinner | …
     let text: String?
-    let color: String?        // "R,G,B" 0–255
+    let color: String?        // "R,G,B" 0–255 (text colour; body colour for spinner)
     let width: Double?
     let app: String?          // for appIcon: path to the .app
-    let provider: String?     // for quota: codex | claude
+    let provider: String?     // for quota: codex | claude | antigravity
     let label: String?        // for value: caption
     let source: String?       // for value: key in monitor.json (btcUsd, usdRub, usdThb, tempC)
     let format: String?       // for value: btc | rate | temp
+    let items: [ItemConfig]?  // for scroll and group: the tiles inside
+    let wrap: Bool?           // for scroll: false stops at the ends instead of wrapping around (default true)
+    let align: String?        // for group: left (default) | center | right
     let onTap: ActionConfig?
     let onLongPress: ActionConfig?
 }

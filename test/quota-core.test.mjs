@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  windowLabel, normalizeCodex, normalizeClaude, normalizeCodexBar, colorFor,
+  windowLabel, normalizeCodex, normalizeClaude, normalizeAntigravity, normalizeCodexBar, colorFor,
   formatDuration, providerState, windowExpired, renderTile, nextBackoff, mayRequest,
   MIN_INTERVAL_MS, MAX_BACKOFF_MS,
 } from '../lib/quota-core.mjs';
@@ -164,4 +164,45 @@ test('statusline rate_limits → Claude windows with remaining amount', () => {
   const { windows } = normalizeClaude(u);
   assert.equal(windows.length, 2);
   assert.deepEqual(claudeStatuslineToUsage({}), {});
+});
+
+test('Antigravity: real sample (Gemini Models only, sorted 5h then 7d)', () => {
+  const sample = JSON.parse(readFileSync(new URL('../docs/samples/antigravity-usage.sanitized.json', import.meta.url)));
+  const { windows } = normalizeAntigravity(sample);
+  assert.deepEqual(windows.map((w) => w.label), ['5h', '7d']);
+  assert.equal(windows[0].remainingPercent, 99);
+  assert.equal(windows[0].resetsAt, '2026-12-11T00:11:24.000Z');
+  assert.equal(windows[1].remainingPercent, 68.4);
+  assert.equal(windows[1].resetsAt, '2026-12-12T21:52:13.000Z');
+});
+
+test('Antigravity: untouched, depleted, null, and error responses', () => {
+  const full = normalizeAntigravity({
+    status: 'SUCCESS',
+    command: {
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              { id: 'gemini-5h', window: '5h', remaining_fraction: 1 },
+              { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0, reset_time: '2026-12-12T00:00:00Z' },
+              { id: 'gemini-null', window: 'daily', remaining_fraction: null },
+            ],
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [{ id: '3p-5h', window: '5h', remaining_fraction: 0.2 }],
+          },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(full.windows.map((w) => [w.label, w.remainingPercent, w.resetsAt]), [
+    ['5h', 100, null],
+    ['7d', 0, '2026-12-12T00:00:00.000Z'],
+  ]);
+  assert.deepEqual(normalizeAntigravity(null).windows, []);
+  assert.deepEqual(normalizeAntigravity({ status: 'ERROR', command: { data: { groups: [] } } }).windows, []);
+  assert.deepEqual(normalizeAntigravity({ groups: [{ name: 'Claude and GPT models', buckets: [{ id: '3p-5h', window: '5h', remaining_fraction: 1 }] }] }).windows, []);
 });

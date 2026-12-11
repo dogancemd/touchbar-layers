@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Claude and Codex limit collector for the Touch Bar. Node 18+, no dependencies.
+// Claude, Codex, and Antigravity limit collector for the Touch Bar. Node 18+, no dependencies.
 // Writes a cache; the widget (--widget) only reads the cache and never touches the network.
 //
 //   node ai-quota.mjs --once                 poll once, write the cache
 //   node ai-quota.mjs --daemon --interval 300
-//   node ai-quota.mjs --widget claude|codex  JSON for the BTT Shell Script widget
+//   node ai-quota.mjs --widget claude|codex|antigravity  JSON for the BTT Shell Script widget
 //   node ai-quota.mjs --json                 show the cache
 //
-// Sources: --claude-source statusline|codexbar  --codex-source app-server|codexbar
+// Sources: --claude-source statusline|codexbar  --codex-source app-server|codexbar  --antigravity-source agy|codexbar
 // Rules: never touch the Keychain or tokens. Claude data comes from the Claude Code status line
 // (scripts/claude-statusline.mjs writes only percentages and reset times).
 // The Claude endpoint is polled at most once every 5 minutes; after a 429 the pause doubles, up to an hour.
@@ -17,9 +17,9 @@ import { promises as fs, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  normalizeClaude, claudeStatuslineToUsage, normalizeCodex, normalizeCodexBar, renderTile,
+  normalizeClaude, claudeStatuslineToUsage, normalizeCodex, normalizeAntigravity, normalizeCodexBar, renderTile,
 } from './lib/quota-core.mjs';
-import { SOURCES, parseSource, marketNeeds, parseSpot, parseFxRate, parseWeather, mergeField } from './lib/monitor-core.mjs';
+import { SOURCES, parseSource, marketNeeds, parseSpot, parseStock, parseFxRate, parseWeather, mergeField } from './lib/monitor-core.mjs';
 
 const CACHE_DIR = path.join(os.homedir(), 'Library/Caches/touchbar-layers');
 const CACHE_FILE = path.join(CACHE_DIR, 'quota.json');
@@ -33,9 +33,14 @@ const CODEX_FALLBACKS = [
   '/opt/homebrew/bin/codex',
   '/usr/local/bin/codex',
 ];
+const AGY_FALLBACKS = [
+  path.join(os.homedir(), '.local/bin/agy'),
+  '/opt/homebrew/bin/agy',
+  '/usr/local/bin/agy',
+];
 
 function parseArgs(argv) {
-  const a = { interval: 300, claudeSource: 'statusline', codexSource: 'app-server' };
+  const a = { interval: 300, claudeSource: 'statusline', codexSource: 'app-server', antigravitySource: 'agy' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const next = () => argv[++i];
@@ -46,11 +51,14 @@ function parseArgs(argv) {
     else if (k === '--json') a.json = true;
     else if (k === '--claude-source') a.claudeSource = next();
     else if (k === '--codex-source') a.codexSource = next();
+    else if (k === '--antigravity-source') a.antigravitySource = next();
     else if (k === '--codex-bin') a.codexBin = next();
+    else if (k === '--agy-bin') a.agyBin = next();
     else if (k === '--only') a.only = next();
     else if (k === '--help' || k === '-h') a.help = true;
   }
   a.codexBin ??= process.env.TBL_CODEX_BIN;
+  a.agyBin ??= process.env.TBL_AGY_BIN;
   return a;
 }
 
@@ -75,9 +83,9 @@ function merge(prev, result, now) {
 }
 
 // ---------- helpers ----------
-function run(cmd, args, { timeout = 15000 } = {}) {
+function run(cmd, args, { timeout = 15000, env } = {}) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout, maxBuffer: 4 << 20, encoding: 'utf8' }, (err, stdout, stderr) => {
+    execFile(cmd, args, { timeout, maxBuffer: 4 << 20, encoding: 'utf8', env }, (err, stdout, stderr) => {
       resolve({ code: err ? (err.code ?? 1) : 0, killed: !!err?.killed, stdout, stderr });
     });
   });
@@ -144,6 +152,28 @@ async function fetchCodexAppServer(args) {
   });
 }
 
+// ---------- Antigravity: `agy usage --json` ----------
+async function agyBin(args) {
+  if (args.agyBin) return args.agyBin;
+  return (await which('agy')) ?? AGY_FALLBACKS.find((p) => existsSync(p)) ?? null;
+}
+
+async function fetchAntigravityAgy(args) {
+  const bin = await agyBin(args);
+  if (!bin) return { ok: false, error: 'agy_not_found', source: 'agy' };
+  const r = await run(bin, ['usage', '--json'], {
+    timeout: 20000,
+    env: { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+  });
+  if (r.killed) return { ok: false, error: 'timeout', source: 'agy' };
+  if (r.code !== 0) return { ok: false, error: `exit_${r.code}`, source: 'agy' };
+  let j;
+  try { j = JSON.parse(r.stdout); } catch { return { ok: false, error: 'bad_json', source: 'agy' }; }
+  if (j?.status && j.status !== 'SUCCESS') return { ok: false, error: 'status_error', source: 'agy' };
+  const { windows } = normalizeAntigravity(j);
+  return windows.length ? { ok: true, windows, source: 'agy' } : { ok: false, error: 'no_windows', source: 'agy' };
+}
+
 // ---------- CodexBar ----------
 async function fetchCodexBar(provider) {
   const bin = (await which('codexbar')) ?? ['/opt/homebrew/bin/codexbar', '/usr/local/bin/codexbar'].find((p) => existsSync(p));
@@ -190,8 +220,9 @@ async function collectMonitor() {
     try { profiles = JSON.parse(await fs.readFile(f, 'utf8')).profiles ?? []; break; } catch {}
   }
   const need = marketNeeds(profiles);
-  const [cryptoJ, fxJ, wJ] = await Promise.all([
+  const [cryptoJ, stockJ, fxJ, wJ] = await Promise.all([
     Promise.all(need.crypto.map((s) => getJson(SOURCES.crypto(s)))),
+    Promise.all(need.stocks.map((s) => getJson(SOURCES.stock(s)))),
     Promise.all(need.fxBases.map((b) => getJson(SOURCES.fxBase(b)))),
     Number.isFinite(w.lat) && Number.isFinite(w.lon) ? getJson(SOURCES.weather(w.lat, w.lon)) : null,
   ]);
@@ -199,8 +230,8 @@ async function collectMonitor() {
   const out = { version: 2 };
   for (const src of need.sources) {
     const q = parseSource(src);
-    const v = q.kind === 'crypto'
-      ? parseSpot(cryptoJ[need.crypto.indexOf(q.sym)], q.sym)
+    const v = q.kind === 'crypto' ? parseSpot(cryptoJ[need.crypto.indexOf(q.sym)], q.sym)
+      : q.kind === 'stock' ? parseStock(stockJ[need.stocks.indexOf(q.sym)], q.sym)
       : parseFxRate(fxJ[need.fxBases.indexOf(q.base)], q.base, q.quote);
     out[src] = mergeField(prev[src], v, now);
   }
@@ -241,6 +272,12 @@ async function collect(args) {
       cache.providers.codex = merge(cache.providers.codex, r, now);
     })());
   }
+  if (want('antigravity')) {
+    tasks.push((async () => {
+      const r = args.antigravitySource === 'codexbar' ? await fetchCodexBar('antigravity') : await fetchAntigravityAgy(args);
+      cache.providers.antigravity = merge(cache.providers.antigravity, r, now);
+    })());
+  }
   if (want('monitor')) tasks.push(collectMonitor().catch((e) => console.error('monitor failed:', e?.message)));
   await Promise.all(tasks);
   cache.version = 1;
@@ -260,12 +297,13 @@ function summary(cache) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('usage: ai-quota.mjs --once | --daemon [--interval 300] | --widget claude|codex | --json');
+    console.log('usage: ai-quota.mjs --once | --daemon [--interval 300] | --widget claude|codex|antigravity | --json');
     return;
   }
   if (args.widget) {
     const cache = await readCache();
-    const name = args.widget === 'codex' ? 'Codex' : 'Claude';
+    const names = { codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity' };
+    const name = names[args.widget] ?? args.widget;
     const staleAfterMs = 30 * 60_000;
     const tile = renderTile(name, cache.providers?.[args.widget], { staleAfterMs });
     delete tile.color;

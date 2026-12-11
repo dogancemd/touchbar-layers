@@ -2,9 +2,9 @@
 
 English · [Русский](README.ru.md)
 
-### Your ChatGPT Codex and Claude limits, live on your MacBook's Touch Bar.
+### Your ChatGPT Codex, Claude, and Antigravity limits, live on your MacBook's Touch Bar.
 
-Finally a good use for the Touch Bar: see how much of your Codex and Claude subscription is left and when it resets, at a glance, without opening a single settings page.
+Finally a good use for the Touch Bar: see how much of your Codex, Claude, and Antigravity subscription is left and when it resets, at a glance, without opening a single settings page.
 Hold <kbd>Fn</kbd> to flip to a few more handy layers: a status strip, an app dock, or the stock macOS controls.
 
 Free and open source. No paid tools, no Keychain access, no tokens touched.
@@ -23,20 +23,21 @@ If you live in Codex and Claude Code, the question you ask most often is *"how m
 
 ![AI layer screenshot](docs/screens/ai.png)
 
-- **Every window** each provider reports: Claude 5‑hour and weekly, Codex weekly (and 5‑hour on plans that have it).
+- **Every window** each provider reports: Claude 5‑hour and weekly, Codex weekly (and 5‑hour on plans that have it), and Antigravity Gemini 5‑hour and weekly (swipe sideways when all three don't fit at once).
 - **Percent left**, never "used", with a bar and the time until the window resets.
 - **Colour by state** and a **stale marker** when data is old, so the numbers never lie.
-- Tap a logo to open ChatGPT or Claude; long‑press a tile to refresh now.
+- Tap a logo to open ChatGPT, Claude, or Antigravity; long‑press a tile to refresh now.
 
 ## More layers
 
 | Fn button | What the Touch Bar shows |
 |---|---|
-| 🤖 **AI** | Remaining Codex and Claude limits per window: percent **left**, a bar, time until reset, colour by state |
+| 🤖 **AI** | Remaining Codex, Claude, and Antigravity limits per window (scrollable strip): percent **left**, a bar, time until reset, colour by state |
 | 📊 **Status** | Crypto and currency rates of your choice (BTC and EUR/USD by default) · VPN state, free disk space, battery (only when unplugged) · outside temperature, weather icon, clock |
 | ⚙️ **System Controls** | The stock macOS Control Strip (brightness, volume, media) |
 | 📱 **Native** | The stock buttons of the frontmost app |
 | 📅 **Apps** | Large app icons, tap to launch |
+| 🌀 **Fidget** | A fidget spinner, seen from the side, in the left third: swipe one finger to spin it, touch and hold to stop it |
 
 ![Status layer](docs/screens/status.png)
 ![Apps layer](docs/screens/apps.png)
@@ -52,8 +53,13 @@ Hold <kbd>⌘</kbd> and <kbd>L</kbd>, then press a layer number. Numbers follow 
 | <kbd>⌘</kbd> <kbd>L</kbd> <kbd>3</kbd> | System Controls |
 | <kbd>⌘</kbd> <kbd>L</kbd> <kbd>4</kbd> | Native |
 | <kbd>⌘</kbd> <kbd>L</kbd> <kbd>5</kbd> | Apps |
+| <kbd>⌘</kbd> <kbd>L</kbd> <kbd>6</kbd> | Fidget |
 
 The shortcut needs **Accessibility** access: System Settings → Privacy & Security → Accessibility → turn on TouchBar Layers. Without it everything else works as before. <kbd>⌘</kbd> <kbd>L</kbd> still reaches the app in front (in a browser it focuses the address bar); only the number pressed while <kbd>L</kbd> is held is intercepted. The app watches key presses only to recognise this shortcut, and stores or sends none of them.
+
+### Two-finger swipe
+
+Swipe two fingers left on the Touch Bar for the next layer, right for the previous one. It steps through the layers the app draws (AI, Status, Apps, Fidget with the default layout) and skips System Controls and Native, since those hand the Touch Bar back to macOS and no swipe could bring you back from them. The Touch Bar senses only sideways movement, so there is no up/down swipe. One finger still taps and scrolls as before, and spins the Fidget spinner.
 
 ### The AI tile, decoded
 
@@ -82,6 +88,7 @@ If there has never been any data the tile says `N/A`. It never pretends you have
 - Node.js 18+ (from nodejs.org, Homebrew, or anywhere on your `PATH`; or set `TBL_NODE=/path/to/node`).
 - For Codex limits: the ChatGPT desktop app or the `codex` CLI, signed in.
 - For Claude limits: the Claude desktop app (it ships Claude Code) and a one‑time sign‑in to Claude Code in Terminal.
+- For Antigravity limits: the `agy` CLI (`~/.local/bin/agy`, Homebrew, or on `PATH`; or set `TBL_AGY_BIN`), signed in via `agy login`.
 
 ## Install
 
@@ -139,33 +146,47 @@ Rollback restores your original Touch Bar and Fn settings (saved on first instal
                                          ▼
    ai-quota.mjs (Node, every 5 min) ──► ~/Library/Caches/touchbar-layers/*.json ──► TouchBarLayers.app (Swift)
      • Codex: codex app-server                    ▲                                  draws the layer with the
-     • BTC / FX / weather                         │                                  private Touch Bar API
+     • Antigravity: agy usage --json              │                                  private Touch Bar API
+     • BTC / FX / weather                         │
    claude-probe.py (every 10 min) ──► Claude Code ─┘ status line → rate_limits only
 ```
 
 - **Profile switching.** Each layer is an Automator Quick Action shown in the Fn menu. It writes the active profile to `state.json` and posts a Darwin notification; the app redraws instantly. System Controls and Native switch the stock Touch Bar presentation mode instead of drawing anything.
 - **Codex.** `ai-quota.mjs` talks to the local `codex app-server` over JSON‑RPC (`account/rateLimits/read`). The account id in the response is discarded.
+- **Antigravity.** `ai-quota.mjs` runs `agy usage --json` and keeps the Gemini Models 5‑hour and weekly remaining percentages and reset times. No tokens or credentials are read, and no model request is spent.
 - **Claude.** Claude Code passes `rate_limits` (5‑hour and 7‑day, percent used and reset time) to its status line command. Every 10 minutes `claude-probe.py` opens Claude Code in a pseudo‑terminal, asks the smallest model for a one‑letter reply, and the status line script saves **only** those numbers. No tokens are read, stored or refreshed.
-- **Status data.** Crypto prices from Coinbase, exchange rates from open.er-api.com, weather from Open‑Meteo. All free, no API keys. Only the pairs that appear as tiles in your layout are requested.
+- **Status data.** Crypto prices from Coinbase, exchange rates from open.er-api.com, stock prices from Yahoo Finance, weather from Open‑Meteo. All free, no API keys. Only the pairs that appear as tiles in your layout are requested.
 - **No flicker.** Tiles update in place; during a refresh the previous values stay until new ones arrive.
 
 ### Customize your layers
 
 Your own copies live in `~/Library/Application Support/touchbar-layers/`. Updates never overwrite them (`install.sh --reset-profiles` restores the defaults). After editing, switch to another layer and back with <kbd>Fn</kbd> to apply; new market tiles get their first value within five minutes.
 
-**`profiles.json`** lists the layers and the tiles on each. Tile types: `quota`, `appIcon`, `value`, `clock`, `vpn`, `disk`, `battery`, `weatherIcon`, `flexibleSpace`, `text`. Every tile can have `onTap` and `onLongPress` actions (`launchApp`, `openURL`, `refreshQuota`, `switchProfile`).
+**`profiles.json`** lists the layers and the tiles on each. Tile types: `quota`, `appIcon`, `value`, `clock`, `vpn`, `disk`, `battery`, `weatherIcon`, `flexibleSpace`, `scroll`, `group`, `spinner`, `text`. Every tile can have `onTap` and `onLongPress` actions (`launchApp`, `openURL`, `refreshQuota`, `switchProfile`).
 
 Rates and prices are `value` tiles. Put any pair in `source`:
 
 ```json
 { "type": "value", "label": "ETH",     "source": "crypto:ETH",  "format": "usd"  },
 { "type": "value", "label": "EUR/USD", "source": "fx:EUR/USD",  "format": "rate" },
-{ "type": "value", "label": "USD/JPY", "source": "fx:USD/JPY",  "format": "rate" }
+{ "type": "value", "label": "USD/JPY", "source": "fx:USD/JPY",  "format": "rate" },
+{ "type": "value", "label": "NVDA",    "source": "stock:NVDA",  "format": "usd"  }
 ```
 
-- `crypto:<SYMBOL>` is the USD price of any coin Coinbase lists, `fx:<BASE>/<QUOTE>` any pair of ISO currency codes.
+- `crypto:<SYMBOL>` is the USD price of any coin Coinbase lists, `fx:<BASE>/<QUOTE>` any pair of ISO currency codes, `stock:<TICKER>` the last price of a US-listed stock in dollars (from Yahoo Finance's public chart endpoint, which is unofficial and may change).
 - `format`: `usd` shows `$48.5K`, `rate` shows `1.09`, `temp` shows `30°C` or `86°F`, following your region settings. The clock follows the system 12/24-hour format.
 - Add apps to the Apps layer with `{ "type": "appIcon", "app": "/Applications/Slack.app", "width": 64, "onTap": { "action": "launchApp", "app": "/Applications/Slack.app" } }`. Apps that are not installed are skipped.
+- `scroll` holds other tiles in `items` in a strip of fixed `width` (330 points, about a third of the Touch Bar, if left out). Swipe it sideways when they don't fit; it wraps around, so it never reaches an end. Add `"wrap": false` to stop at both ends instead (the AI layer does this):
+
+  ```json
+  { "type": "scroll", "width": 330, "items": [
+    { "type": "value", "label": "BTC",     "source": "crypto:BTC", "format": "usd"  },
+    { "type": "value", "label": "CHF/USD", "source": "fx:CHF/USD", "format": "rate" },
+    { "type": "value", "label": "CHF/TRY", "source": "fx:CHF/TRY", "format": "rate" }
+  ] }
+  ```
+- `group` puts tiles from `items` side by side in a cell of fixed `width`, with `"align"` set to `left`, `center` or `right`. Give the right side of a layout the same width as a `scroll` on the left and the tiles between them stay centred.
+- `spinner` is a fidget spinner seen from the side, as wide as its `width` (330 points if left out). Swipe one finger across it to spin it; touch and hold to stop it. `"color": "R,G,B"` sets the body colour.
 - `flexibleSpace` pushes the tiles around it apart, which is how the Status layer gets its left, centre and right groups.
 
 **`settings.json`** controls weather: `"location": {"auto": true}` to follow your Mac's location, or `"auto": false` with a fixed `"weather": {"name": "Berlin", "lat": 52.52, "lon": 13.41}`.
@@ -174,8 +195,8 @@ Rates and prices are `value` tiles. Put any pair in `source`:
 
 - **Keychain is never touched.** Earlier designs read the Claude OAuth token; this project deliberately does not.
 - **Claude checks use your subscription.** Every check is a real one‑letter request to the smallest model, about 144 a day, which costs a tiny part of your Claude limit. Change `StartInterval` in `com.touchbarlayers.claude-probe.plist` to check less often, or remove that agent to turn Claude checks off.
-- **Only official endpoints and local CLIs** for Codex and Claude.
-- **Weather needs a location.** With automatic location on (the default), your coordinates rounded to 0.1° are sent to Open‑Meteo; with it off, the coordinates of the city in `settings.json` are sent. Remove the weather tiles to send none. Market data requests (Coinbase, open.er-api.com) contain no personal data.
+- **Only official endpoints and local CLIs** for Codex, Claude, and Antigravity.
+- **Weather needs a location.** With automatic location on (the default), your coordinates rounded to 0.1° are sent to Open‑Meteo; with it off, the coordinates of the city in `settings.json` are sent. Remove the weather tiles to send none. Market data requests (Coinbase, open.er-api.com, Yahoo Finance) contain no personal data.
 - **Claude checks run only when the status line is ours.** If your Claude Code already has its own status line, the installer leaves it alone and does not start the background checks, so no limit is spent for nothing.
 - Caches are written with mode `0600` and contain only percentages, reset times and public prices.
 
@@ -198,7 +219,7 @@ Project layout:
 
 ```
 app/Sources/        Swift app: private Touch Bar wrapper, layers, tiles
-ai-quota.mjs        collector daemon (Codex, Claude status line file, market data, weather)
+ai-quota.mjs        collector daemon (Codex, Antigravity, Claude status line file, market data, weather)
 lib/                pure functions, covered by tests
 scripts/            install, uninstall, Quick Action generator, Claude probe and status line
 config/             default profiles and settings
@@ -212,4 +233,4 @@ Issues and pull requests are welcome, especially new tile types, other AI provid
 
 [MIT](LICENSE)
 
-*Not affiliated with Apple, OpenAI or Anthropic. ChatGPT, Codex, Claude and Touch Bar are trademarks of their respective owners.*
+*Not affiliated with Apple, OpenAI, Anthropic, or Google. ChatGPT, Codex, Claude, Antigravity, and Touch Bar are trademarks of their respective owners.*

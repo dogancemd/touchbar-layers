@@ -6,44 +6,71 @@
       "name": "AI",
       "items": [
         {
-          "type": "appIcon",
-          "app": "/Applications/ChatGPT.app",
-          "onTap": {
-            "action": "launchApp",
-            "app": "/Applications/ChatGPT.app"
-          },
-          "width": 36
-        },
-        {
-          "type": "quota",
-          "provider": "codex",
-          "onTap": {
-            "action": "openURL",
-            "url": "codex://"
-          },
-          "onLongPress": {
-            "action": "refreshQuota"
-          }
-        },
-        {
-          "type": "appIcon",
-          "app": "/Applications/Claude.app",
-          "onTap": {
-            "action": "launchApp",
-            "app": "/Applications/Claude.app"
-          },
-          "width": 36
-        },
-        {
-          "type": "quota",
-          "provider": "claude",
-          "onTap": {
-            "action": "launchApp",
-            "app": "/Applications/Claude.app"
-          },
-          "onLongPress": {
-            "action": "refreshQuota"
-          }
+          "type": "scroll",
+          "width": 1004,
+          "wrap": false,
+          "items": [
+            {
+              "type": "appIcon",
+              "app": "/Applications/ChatGPT.app",
+              "onTap": {
+                "action": "launchApp",
+                "app": "/Applications/ChatGPT.app"
+              },
+              "width": 36
+            },
+            {
+              "type": "quota",
+              "provider": "codex",
+              "onTap": {
+                "action": "openURL",
+                "url": "codex://"
+              },
+              "onLongPress": {
+                "action": "refreshQuota"
+              }
+            },
+            {
+              "type": "appIcon",
+              "app": "/Applications/Claude.app",
+              "onTap": {
+                "action": "launchApp",
+                "app": "/Applications/Claude.app"
+              },
+              "width": 36
+            },
+            {
+              "type": "quota",
+              "provider": "claude",
+              "onTap": {
+                "action": "launchApp",
+                "app": "/Applications/Claude.app"
+              },
+              "onLongPress": {
+                "action": "refreshQuota"
+              }
+            },
+            {
+              "type": "appIcon",
+              "app": "/Applications/Antigravity.app",
+              "onTap": {
+                "action": "launchApp",
+                "app": "/Applications/Antigravity.app"
+              },
+              "width": 36
+            },
+            {
+              "type": "quota",
+              "provider": "antigravity",
+              "onTap": {
+                "action": "launchApp",
+                "app": "/Applications/Antigravity.app"
+              },
+              "onLongPress": {
+                "action": "refreshQuota"
+              }
+            }
+          ]
         }
       ],
       "fnTitle": "🤖 AI"
@@ -131,56 +158,20 @@
         },
         {
           "type": "appIcon",
-          "app": "/Applications/Safari.app",
+          "app": "/Applications/Google Chrome.app",
           "width": 64,
           "onTap": {
             "action": "launchApp",
-            "app": "/Applications/Safari.app"
+            "app": "/Applications/Google Chrome.app"
           }
         },
         {
           "type": "appIcon",
-          "app": "/System/Applications/Mail.app",
+          "app": "/Applications/Warp.app",
           "width": 64,
           "onTap": {
             "action": "launchApp",
-            "app": "/System/Applications/Mail.app"
-          }
-        },
-        {
-          "type": "appIcon",
-          "app": "/System/Applications/Calendar.app",
-          "width": 64,
-          "onTap": {
-            "action": "launchApp",
-            "app": "/System/Applications/Calendar.app"
-          }
-        },
-        {
-          "type": "appIcon",
-          "app": "/System/Applications/Notes.app",
-          "width": 64,
-          "onTap": {
-            "action": "launchApp",
-            "app": "/System/Applications/Notes.app"
-          }
-        },
-        {
-          "type": "appIcon",
-          "app": "/System/Applications/Reminders.app",
-          "width": 64,
-          "onTap": {
-            "action": "launchApp",
-            "app": "/System/Applications/Reminders.app"
-          }
-        },
-        {
-          "type": "appIcon",
-          "app": "/System/Applications/Utilities/Terminal.app",
-          "width": 64,
-          "onTap": {
-            "action": "launchApp",
-            "app": "/System/Applications/Utilities/Terminal.app"
+            "app": "/Applications/Warp.app"
           }
         },
         {
@@ -203,15 +194,29 @@
         },
         {
           "type": "appIcon",
-          "app": "/Applications/Google Chrome.app",
+          "app": "/Applications/Antigravity.app",
           "width": 64,
           "onTap": {
             "action": "launchApp",
-            "app": "/Applications/Google Chrome.app"
+            "app": "/Applications/Antigravity.app"
           }
         }
       ],
       "fnTitle": "📅 Apps"
+    },
+    {
+      "id": "fidget",
+      "name": "Fidget",
+      "items": [
+        {
+          "type": "spinner",
+          "width": 330
+        },
+        {
+          "type": "flexibleSpace"
+        }
+      ],
+      "fnTitle": "🌀 Fidget"
     }
   ]
 }

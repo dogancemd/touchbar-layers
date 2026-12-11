@@ -2,18 +2,21 @@
 
 [English](README.md) · Русский
 
-**Лимиты ChatGPT Codex и Claude прямо на Touch Bar вашего MacBook.** Сколько осталось и когда сбросится видно одним взглядом. По Fn ещё несколько полезных слоёв: статус, приложения, штатные кнопки. macOS 15, Apple Silicon.
+**Лимиты ChatGPT Codex, Claude и Antigravity прямо на Touch Bar вашего MacBook.** Сколько осталось и когда сбросится видно одним взглядом. По Fn ещё несколько полезных слоёв: статус, приложения, штатные кнопки. macOS 15, Apple Silicon.
 
 | Кнопка Fn | Что на Touch Bar |
 |---|---|
-| 🤖 AI | остаток лимитов Codex и Claude: проценты, полоска, время до сброса, цвет |
+| 🤖 AI | остаток лимитов Codex, Claude и Antigravity (прокручиваемая лента): проценты, полоска, время до сброса, цвет |
 | 📊 Status | курсы на ваш выбор (по умолчанию BTC и EUR/USD) · VPN, свободное место на диске, батарея (только от батареи) · температура, погода, время |
 | ⚙️ System Controls | штатная полоса macOS: яркость, звук, музыка |
 | 📱 Native | штатные кнопки текущего приложения |
 | 📅 Apps | значки приложений, нажатие открывает приложение |
+| 🌀 Fidget | спиннер, вид сбоку, в левой трети: свайп одним пальцем раскручивает, касание с удержанием останавливает |
 
 
 **Сочетание клавиш:** удерживая <kbd>⌘</kbd> и <kbd>L</kbd>, нажмите номер слоя (<kbd>1</kbd>–<kbd>5</kbd>, по порядку из `profiles.json`). Нужно разрешение: Системные настройки → Конфиденциальность и безопасность → Универсальный доступ → TouchBar Layers. Сам <kbd>⌘</kbd> <kbd>L</kbd> по-прежнему доходит до активного приложения, перехватывается только цифра. Нажатия нигде не сохраняются и не отправляются. После пересборки разрешение, возможно, придётся выдать заново.
+
+**Свайп двумя пальцами:** влево по Touch Bar — следующий слой, вправо — предыдущий. Листаются только слои, которые рисует приложение (AI, Status, Apps, Fidget в стандартной раскладке); System Controls и Native пропускаются, потому что они возвращают Touch Bar системе и вернуться оттуда свайпом нельзя. Touch Bar чувствует только движение вбок, поэтому свайпа вверх и вниз нет.
 
 ![TouchBar Layers на MacBook Pro: лимиты Codex и Claude на Touch Bar](docs/screens/touchbar-photo-wide.jpg)
 
@@ -56,7 +59,7 @@ unzip -oq touchbar-layers.zip && cd touchbar-layers && ./scripts/install.sh
 ## Как это устроено
 
 - `TouchBarLayers.app` (Swift) рисует раскладки через закрытый API Touch Bar и переключает штатные режимы.
-- `ai-quota.mjs` (Node) раз в 5 минут собирает Codex (через `codex app-server`), курсы и погоду. Пишет кэш в `~/Library/Caches/touchbar-layers`.
+- `ai-quota.mjs` (Node) раз в 5 минут собирает Codex (через `codex app-server`), Antigravity (через `agy usage --json`, группа Gemini), курсы и погоду. Пишет кэш в `~/Library/Caches/touchbar-layers`.
 - Claude: раз в 10 минут `scripts/claude-probe.py` задаёт Claude Code вопрос в одну букву моделью haiku, строка состояния
   (`scripts/claude-statusline.mjs`) сохраняет только проценты и время сброса. Связку ключей и токены программа не трогает.
 - Настройки: `~/Library/Application Support/touchbar-layers/` (`profiles.json`, `settings.json`).
