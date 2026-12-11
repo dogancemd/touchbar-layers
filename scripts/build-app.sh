@@ -1,5 +1,5 @@
 #!/bin/bash
-# Сборка TouchBarLayers.app в build/. Только swiftc из Xcode, без зависимостей.
+# Builds TouchBarLayers.app into build/. Only swiftc from Xcode, no dependencies.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/build/TouchBarLayers.app"

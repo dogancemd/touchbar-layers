@@ -1,19 +1,19 @@
-# Кэш и логи сборщика
+# Collector cache and logs
 *.log
 logs/
 cache/
 quota.json
 *.cache.json
 
-# Любые сырые ответы API и образцы с личными данными.
-# В git попадают только обезличенные образцы: docs/samples/*.sanitized.json
+# Any raw API responses and samples containing personal data.
+# Only anonymized samples go into git: docs/samples/*.sanitized.json
 docs/samples/*
 !docs/samples/*.sanitized.json
 !docs/samples/README.md
 raw/
 *.raw.json
 
-# Секреты на всякий случай
+# Secrets, just in case
 *.token
 .env
 .env.*
@@ -24,5 +24,5 @@ credentials*.json
 .DS_Store
 build/
 
-# Личные настройки разработчика: только локально
+# Personal developer settings: local only
 config/personal/

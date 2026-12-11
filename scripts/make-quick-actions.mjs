@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Генерирует быстрые действия (Automator .workflow) для меню Fn: по одному на профиль.
-// Каждое запускает tbl-switch.sh <id>. Без входных данных, доступно в любом приложении.
+// Generates Quick Actions (Automator .workflow) for the Fn menu, one per profile.
+// Each runs tbl-switch.sh <id>. Takes no input and is available in every app.
 //
-//   node scripts/make-quick-actions.mjs            создать/обновить
-//   node scripts/make-quick-actions.mjs --remove   удалить
-//   --reset-profiles   заменить свою раскладку пользователя (profiles.json) стандартной из config/
+//   node scripts/make-quick-actions.mjs            create/update
+//   node scripts/make-quick-actions.mjs --remove   remove
+//   --reset-profiles   replace the user's own layout (profiles.json) with the default one from config/
 //
-// Пишет только в ~/Library/Services и ~/Library/Application Support/touchbar-layers.
+// Writes only to ~/Library/Services and ~/Library/Application Support/touchbar-layers.
 
 import { promises as fs } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-// Стабильные UUID: одинаковое действие при повторном запуске даёт одинаковый файл.
+// Stable UUIDs: running again produces an identical file for the same action.
 const uuid = (seed) => {
   const h = createHash('sha1').update(seed).digest('hex').toUpperCase();
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
@@ -27,7 +27,7 @@ const SERVICES = path.join(HOME, 'Library/Services');
 const SUPPORT = path.join(HOME, 'Library/Application Support/touchbar-layers');
 const SWITCH = path.join(SUPPORT, 'bin/tbl-switch.sh');
 const USER_PROFILES = path.join(SUPPORT, 'profiles.json');
-// Все названия кнопок, которые мы когда-либо регистрировали: по нему uninstall убирает только свои записи.
+// Every button name we have ever registered: uninstall uses this list to remove only our own entries.
 const MANIFEST = path.join(SUPPORT, 'quick-actions.json');
 const PREFIX = 'TB ';
 
@@ -51,7 +51,7 @@ function infoPlist(title, color) {
     NSServices: [{
       NSBackgroundColorName: 'background',
       NSBackgroundSystemColorName: color,
-      NSIconName: 'NSActionTemplate', // без значка настройки Touch Bar не показывают кнопку (проверено 2026-12-09)
+      NSIconName: 'NSActionTemplate', // without an icon, Touch Bar settings don't show the button (verified 2026-12-09)
       NSMenuItem: { default: title },
       NSMessage: 'runWorkflowAsService',
     }],
@@ -116,13 +116,13 @@ function documentWflow(command, color, seed) {
   };
 }
 
-// Цвет привязан к профилю: смена порядка не перезаписывает файлы (иначе слетают галочки).
+// Color is tied to the profile: reordering doesn't rewrite files (otherwise checkboxes get lost).
 const FIXED_COLORS = { native: 'systemGrayColor', ai: 'systemGreenColor', system: 'systemBlueColor', monitor: 'systemOrangeColor', workspace: 'systemPurpleColor' };
 const COLORS = ['systemGrayColor', 'systemGreenColor', 'systemBlueColor', 'systemOrangeColor', 'systemPurpleColor', 'systemTealColor'];
 
 async function main() {
   const remove = process.argv.includes('--remove');
-  // Раскладку пользователя не затираем: стандартную из config/ кладём, только если своей ещё нет (или по --reset-profiles).
+  // Don't overwrite the user's layout: copy the default from config/ only if there isn't one yet (or with --reset-profiles).
   await fs.mkdir(SUPPORT, { recursive: true });
   const haveUser = await fs.access(USER_PROFILES).then(() => true, () => false);
   if (!remove && (!haveUser || process.argv.includes('--reset-profiles'))) {
@@ -131,16 +131,16 @@ async function main() {
   const cfgFile = (await fs.access(USER_PROFILES).then(() => true, () => false)) ? USER_PROFILES : path.join(ROOT, 'config/profiles.json');
   const cfg = JSON.parse(await fs.readFile(cfgFile, 'utf8'));
 
-  // Удаляем только быстрые действия профилей, которых больше нет в конфиге.
-  // Существующие не пересоздаём: при пересоздании macOS сбрасывает их галочки на Touch Bar (проверено 2026-12-09).
-  // macOS сортирует кнопки Fn по названию (проверено 2026-12-09: шли ⚙️, 📅, 📊, 📱, 🤖).
-  // Чтобы держать порядок из конфига, перед названием ставим невидимый символ с растущим кодом.
+  // Remove only Quick Actions for profiles that are no longer in the config.
+  // Don't re-create existing ones: macOS resets their Touch Bar checkboxes if re-created (verified 2026-12-09).
+  // macOS sorts Fn buttons by name (verified 2026-12-09: the order was ⚙️, 📅, 📊, 📱, 🤖).
+  // To keep the config order, prefix each name with an invisible character with an increasing code point.
   const ORDER = ['\u200B', '\u200C', '\u2060', '\u2061', '\u2062', '\u2063', '\u2064'];
   const titleOf = (p) => `${ORDER[cfg.profiles.indexOf(p)] ?? ''}${p.fnTitle ?? `${PREFIX}${p.name}`}`;
   const wanted = new Set(remove ? [] : cfg.profiles.map((p) => `${titleOf(p)}.workflow`));
   for (const f of await fs.readdir(SERVICES).catch(() => [])) {
     if (!f.endsWith('.workflow') || wanted.has(f)) continue;
-    // Наши быстрые действия узнаём по содержимому: они вызывают tbl-switch.sh.
+    // We recognize our Quick Actions by their content: they call tbl-switch.sh.
     const wf = await fs.readFile(path.join(SERVICES, f, 'Contents/document.wflow'), 'utf8').catch(() => '');
     if (wf.includes('touchbar-layers/bin/tbl-switch.sh')) await fs.rm(path.join(SERVICES, f), { recursive: true, force: true });
   }
@@ -165,10 +165,10 @@ async function main() {
       const old = await fs.readFile(f, 'utf8').catch(() => null);
       if (old !== body) { await fs.writeFile(f, body); changed = true; }
     }
-    if (changed) { made.push(title); await new Promise((r) => setTimeout(r, 1100)); } // разное время создания, если меню сортирует по нему
+    if (changed) { made.push(title); await new Promise((r) => setTimeout(r, 1100)); } // distinct creation times, in case the menu sorts by them
   }
-  // Новые быстрые действия по умолчанию не показываются на Touch Bar: включаем явно.
-  // Формат записи — ровно как пишет панель настроек (проверено 2026-12-09). С ключами enabled_*=0 Touch Bar их не показывал.
+  // New Quick Actions aren't shown on the Touch Bar by default: enable them explicitly.
+  // The entry format is exactly what the Settings pane writes (verified 2026-12-09). With enabled_*=0 keys the Touch Bar didn't show them.
   const known = JSON.parse(await fs.readFile(MANIFEST, 'utf8').catch(() => '{"titles":[]}')).titles ?? [];
   const titles = [...new Set([...known, ...cfg.profiles.map(titleOf)])];
   if (titles.length !== known.length) await fs.writeFile(MANIFEST, JSON.stringify({ titles }, null, 2));

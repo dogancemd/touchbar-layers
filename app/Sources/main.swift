@@ -1,14 +1,14 @@
-// TouchBar Layers — адаптер отрисовки Touch Bar.
-// Рисует выбранный профиль поверх системного Touch Bar. Профиль Native убирает
-// нашу панель, и Touch Bar возвращается системе и активному приложению.
+// TouchBar Layers: Touch Bar rendering adapter.
+// Draws the selected profile over the system Touch Bar. The Native profile removes
+// our panel, handing the Touch Bar back to the system and the active app.
 //
-// Профиль меняется извне: tbl-switch.sh пишет state.json и шлёт Darwin-уведомление
-// com.touchbarlayers.profile-changed. Fn обрабатывает сама macOS (быстрые действия).
+// The profile is changed externally: tbl-switch.sh writes state.json and posts the Darwin notification
+// com.touchbarlayers.profile-changed. macOS itself handles Fn (Quick Actions).
 
 import AppKit
 import notify
 
-// Обёртка элемента: короткое и долгое нажатие из конфигурации.
+// Item wrapper: tap and long-press actions from the configuration.
 final class TapView: NSView {
     let onTap: ActionConfig?
     let onLong: ActionConfig?
@@ -39,6 +39,11 @@ final class TapView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        SwipeRecognizer.install(in: window)
+    }
+
     @objc func tap() { Actions.run(onTap) }
     @objc func long(_ g: NSPressGestureRecognizer) { if g.state == .began { Actions.run(onLong) } }
 }
@@ -63,6 +68,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
     var weatherIcons: [WeatherIconView] = []
     var fastTick: Timer?
     var location: LocationTracker?
+    var hotkeys: LayerHotkeys?
     var quotaWatch: DispatchSourceFileSystemObject?
     var tick: Timer?
 
@@ -81,7 +87,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
 
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(self, selector: #selector(reapply), name: NSWorkspace.didWakeNotification, object: nil)
-        // После сна сразу просим свежие данные, чтобы старые не успели посереть.
+        // Request fresh data right after sleep, before the old data turns gray.
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             Actions.run(ActionConfig(action: "refreshQuota", app: nil, url: nil, profile: nil))
         }
@@ -89,23 +95,38 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         ws.addObserver(self, selector: #selector(reapply), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
 
         watchQuota()
-        // Раз в 30 с пересчитываем «время до сброса» и устаревание (без перерисовки, если ничего не изменилось).
+        // Every 30 s, recompute "time until reset" and staleness (no redraw if nothing changed).
         tick = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.refreshQuota(); self?.refreshMonitorData() }
-        // Время, VPN, батарея — раз в 5 с.
+        // Time, VPN, battery: every 5 s.
         fastTick = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refreshLocal() }
         ensureFnSelectorInAllModes()
         if LocationTracker.enabledInSettings() { location = LocationTracker(); location?.start() }
+
+        // ⌘ + L + N: the Nth layer from the configuration.
+        hotkeys = LayerHotkeys { [weak self] n in
+            guard let self else { return }
+            self.loadConfig() // count layers in the current file, not the one read at launch
+            guard n <= self.config.profiles.count else { return }
+            self.select(self.config.profiles[n - 1].id)
+        }
+        hotkeys?.start()
+
+        // Two-finger swipe on the Touch Bar: step through the layers we draw. Native layers are
+        // skipped: they hand the Touch Bar back to macOS, so no swipe could bring you back.
+        SwipeRecognizer.onSwipe = { [weak self] step in self?.step(step) }
 
         apply()
         log("started, profile=\(active)")
     }
 
-    // MARK: конфиг и состояние
+    // MARK: config and state
 
     func loadConfig() {
         do {
             config = try JSONDecoder().decode(Config.self, from: Data(contentsOf: Paths.config))
         } catch {
+            // A file caught mid-edit must not wipe the layers already loaded.
+            guard config.profiles.isEmpty else { log("config load failed: \(error.localizedDescription); keeping the previous one"); return }
             log("config load failed: \(error.localizedDescription); using built-in")
             config = Config(defaultProfile: "a", profiles: [
                 ProfileConfig(id: "native", name: "Native", native: true, systemMode: nil, items: nil),
@@ -137,11 +158,22 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         apply()
     }
 
+    // Every switch rereads profiles.json, so edits show up on the next switch however it is made
+    // (⌘ + L, swipe, menu, Fn button). The file is small, so reading it again costs nothing.
     func select(_ id: String) {
+        loadConfig()
         guard profile(id) != nil else { return }
         active = id
         writeState()
         apply()
+    }
+
+    func step(_ by: Int) {
+        loadConfig()
+        let drawn = config.profiles.filter { $0.native != true }
+        guard !drawn.isEmpty else { return }
+        let i = drawn.firstIndex { $0.id == active } ?? 0
+        select(drawn[((i + by) % drawn.count + drawn.count) % drawn.count].id)
     }
 
     @objc func reapply() {
@@ -149,7 +181,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         apply()
     }
 
-    // MARK: отрисовка
+    // MARK: rendering
 
     func apply() {
         if let old = bar { PrivateTB.dismiss(old); bar = nil }
@@ -163,10 +195,10 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         }
         let b = NSTouchBar()
         b.delegate = self
-        // Тип flexibleSpace — системная гибкая распорка: разводит блоки по краям и центру.
-        // Значки приложений, которых нет на этом Маке, пропускаем (стандартная раскладка общая для всех).
+        // The flexibleSpace type is the system flexible spacer: it pushes blocks to the edges and center.
+        // Skip icons of apps that aren't on this Mac (the default layout is the same for everyone).
         b.defaultItemIdentifiers = (p.items ?? []).enumerated().compactMap { i, it in
-            if it.type == "appIcon", let app = it.app, !FileManager.default.fileExists(atPath: app) { return nil }
+            if !isVisible(it) { return nil }
             return it.type == "flexibleSpace" ? .flexibleSpace : NSTouchBarItem.Identifier("tbl.\(p.id).\(i)")
         }
         bar = b
@@ -177,14 +209,24 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier id: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
         guard let p = profile(active), let idx = id.rawValue.split(separator: ".").last.flatMap({ Int($0) }),
               let items = p.items, idx < items.count else { return nil }
-        let cfg = items[idx]
+        let item = NSCustomTouchBarItem(identifier: id)
+        item.view = makeTile(items[idx])
+        return item
+    }
+
+    // One tile, with its tap and long-press actions.
+    func makeTile(_ cfg: ItemConfig) -> NSView {
         let content: NSView
         switch cfg.type ?? "text" {
+        case "scroll":
+            content = makeScroll(cfg.items ?? [], wrap: cfg.wrap ?? true)
+        case "group":
+            content = makeGroup(cfg.items ?? [], align: cfg.align)
         case "appIcon":
-            // С заданной шириной: значок во всю высоту Touch Bar (30 pt) по центру ячейки, ячейки шире — значки дальше друг от друга.
+            // With an explicit width: the icon fills the Touch Bar height (30 pt), centered in its cell; wider cells space icons farther apart.
             let side: CGFloat = cfg.width != nil ? 30 : 26
             let iv = NSImageView()
-            if let path = cfg.app { iv.image = NSWorkspace.shared.icon(forFile: URL(fileURLWithPath: path).resolvingSymlinksInPath().path) } // без значка ярлыка
+            if let path = cfg.app { iv.image = NSWorkspace.shared.icon(forFile: URL(fileURLWithPath: path).resolvingSymlinksInPath().path) } // without the alias badge
             iv.imageScaling = .scaleProportionallyUpOrDown
             iv.translatesAutoresizingMaskIntoConstraints = false
             iv.widthAnchor.constraint(equalToConstant: side).isActive = true
@@ -219,19 +261,68 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
             let dv = DiskView(); dv.update(); diskViews.append(dv); content = dv
         case "battery":
             let b = BatteryView(); b.update(); batteryViews.append(b); content = b
+        case "spinner":
+            content = SpinnerView(color: cfg.color.map(color))
         default:
             let label = NSTextField(labelWithString: cfg.text ?? "")
             label.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
             label.textColor = color(cfg.color)
             content = label
         }
-        if let w = cfg.width { content.widthAnchor.constraint(equalToConstant: w).isActive = true }
-        let item = NSCustomTouchBarItem(identifier: id)
-        item.view = TapView(content: content, onTap: cfg.onTap, onLong: cfg.onLongPress)
-        return item
+        if let w = cfg.width {
+            let c = content.widthAnchor.constraint(equalToConstant: w)
+            if cfg.type == "scroll" { c.priority = .defaultHigh }
+            c.isActive = true
+        }
+        return TapView(content: content, onTap: cfg.onTap, onLong: cfg.onLongPress)
     }
 
-    // MARK: данные лимитов
+    private func isVisible(_ it: ItemConfig) -> Bool {
+        if it.type == "appIcon", let app = it.app, !FileManager.default.fileExists(atPath: app) { return false }
+        return true
+    }
+
+    // Tiles side by side in one cell. With a width, they sit at the left, centre or right of it,
+    // which keeps both sides of a layout equally wide so the middle stays centred.
+    func makeGroup(_ items: [ItemConfig], align: String?) -> NSView {
+        let row = NSStackView(views: items.filter { $0.type != "flexibleSpace" && isVisible($0) }.map(makeTile))
+        row.orientation = .horizontal
+        row.spacing = 4
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let box = NSView()
+        box.addSubview(row)
+        var cs = [row.topAnchor.constraint(equalTo: box.topAnchor), row.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+                  row.leadingAnchor.constraint(greaterThanOrEqualTo: box.leadingAnchor),
+                  row.trailingAnchor.constraint(lessThanOrEqualTo: box.trailingAnchor)]
+        switch align {
+        case "right": cs.append(row.trailingAnchor.constraint(equalTo: box.trailingAnchor))
+        case "center": cs.append(row.centerXAnchor.constraint(equalTo: box.centerXAnchor))
+        default: cs.append(row.leadingAnchor.constraint(equalTo: box.leadingAnchor))
+        }
+        NSLayoutConstraint.activate(cs)
+        return box
+    }
+
+    // A fixed-width strip of tiles that scrolls sideways with a finger. With wrap it goes round
+    // endlessly: the tiles are built three times and WrapScrollView keeps the view on the middle copy.
+    // Without it there is one copy and the strip stops at both ends.
+    func makeScroll(_ items: [ItemConfig], wrap: Bool) -> NSView {
+        let tiles = items.filter { $0.type != "flexibleSpace" && $0.type != "scroll" && isVisible($0) }
+        let copies: [NSView] = (0..<(wrap ? 3 : 1)).map { _ in
+            let row = NSStackView(views: tiles.map(makeTile))
+            row.orientation = .horizontal
+            row.spacing = WrapScrollView.spacing
+            return row
+        }
+        let scroll = WrapScrollView(copies: copies)
+        // Without a width in the config, take a third of the Touch Bar.
+        let w = scroll.widthAnchor.constraint(equalToConstant: 330)
+        w.priority = .defaultLow
+        w.isActive = true
+        return scroll
+    }
+
+    // MARK: limit data
 
     func refreshQuota() {
         guard !quotaViews.isEmpty else { return }
@@ -256,7 +347,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         }
     }
 
-    // MARK: штатные режимы Touch Bar (профиль System = развёрнутая Control Strip)
+    // MARK: standard Touch Bar modes (System profile = expanded Control Strip)
 
     static let tbDomain = "com.apple.touchbar.agent" as CFString
 
@@ -269,7 +360,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         log("system Touch Bar mode \(cur ?? "nil") -> \(mode)")
     }
 
-    // Меню профилей по Fn должно открываться и в режиме System.
+    // The Fn profile menu must open in System mode too.
     func ensureFnSelectorInAllModes() {
         var fn = (CFPreferencesCopyAppValue("PresentationModeFnModes" as CFString, App.tbDomain) as? [String: String]) ?? [:]
         var changed = false
@@ -289,7 +380,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         p.waitUntilExit()
     }
 
-    // Сборщик пишет кэш атомарно (rename), поэтому следим за папкой, а не за файлом.
+    // The collector writes the cache atomically (rename), so watch the folder, not the file.
     func watchQuota() {
         try? FileManager.default.createDirectory(at: Paths.quotaDir, withIntermediateDirectories: true)
         let fd = open(Paths.quotaDir.path, O_EVTONLY)
@@ -301,7 +392,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         quotaWatch = src
     }
 
-    // MARK: значок в Control Strip и меню в строке меню
+    // MARK: Control Strip icon and menu bar menu
 
     func setupTray() {
         let item = NSCustomTouchBarItem(identifier: NSTouchBarItem.Identifier(App.trayId))

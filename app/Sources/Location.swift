@@ -1,7 +1,7 @@
-// Автоопределение места для погоды через службы геолокации macOS.
-// Включается только флагом "location.auto": true в settings.json (нужно согласие пользователя:
-// macOS один раз спросит разрешение). Координаты округляются до 0,1° (~11 км)
-// и пишутся только локально: ~/Library/Application Support/touchbar-layers/location.json.
+// Auto-detects the weather location using macOS Location Services.
+// Enabled only by "location.auto": true in settings.json (requires user consent:
+// macOS asks for permission once). Coordinates are rounded to 0.1° (~11 km)
+// and written only locally: ~/Library/Application Support/touchbar-layers/location.json.
 
 import AppKit
 import CoreLocation
@@ -26,7 +26,7 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
         log("location: status \(manager.authorizationStatus.rawValue)")
         if manager.authorizationStatus == .notDetermined { manager.requestAlwaysAuthorization() }
         manager.startUpdatingLocation()
-        // Раз в 30 минут обновляем на случай, если система не прислала изменение.
+        // Refresh every 30 minutes in case the system didn't report a change.
         timer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in self?.manager.requestLocation() }
     }
 

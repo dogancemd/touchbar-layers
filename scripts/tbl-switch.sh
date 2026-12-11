@@ -1,6 +1,6 @@
 #!/bin/bash
-# Переключить профиль Touch Bar: tbl-switch.sh <id профиля>
-# Пишет state.json и шлёт Darwin-уведомление приложению. Никаких разрешений не требует.
+# Switches the Touch Bar profile: tbl-switch.sh <profile id>
+# Writes state.json and posts a Darwin notification to the app. Requires no permissions.
 set -eu
 P="${1:?usage: tbl-switch.sh <profile-id>}"
 case "$P" in *[!a-z0-9_-]*) echo "bad profile id" >&2; exit 2;; esac

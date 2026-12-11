@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Строка состояния Claude Code. Claude Code передаёт сюда JSON на stdin.
-// Берём только rate_limits (проценты и время сброса), пишем в кэш Touch Bar Layers.
-// Ничего про аккаунт, токены и переписку не сохраняем. Без зависимостей.
+// Claude Code status line. Claude Code passes JSON here on stdin.
+// We take only rate_limits (percentages and reset times) and write them to the Touch Bar Layers cache.
+// Nothing about the account, tokens, or conversations is saved. No dependencies.
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,4 +31,4 @@ if (limits && (limits.five_hour || limits.seven_day)) {
 
 const left = (w) => (w ? `${Math.max(0, Math.round(100 - w.used_percentage))}%` : '—');
 const model = input?.model?.display_name ?? 'Claude';
-process.stdout.write(limits ? `${model} · 5ч ${left(limits.five_hour)} · неделя ${left(limits.seven_day)}` : model);
+process.stdout.write(limits ? `${model} · 5h ${left(limits.five_hour)} · week ${left(limits.seven_day)}` : model);
